@@ -1,0 +1,98 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DONOR
+  ADMIN
+  FIELD_AGENT
+}
+
+enum DonationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PackageStatus {
+  CREATED
+  IN_TRANSIT
+  DELIVERED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  role      UserRole
+  password  String?  // For basic auth (can be replaced with Clerk/Firebase)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  donations      Donation[]
+  createdPackages AidPackage[] @relation("PackageCreator")
+  deliveryProofs DeliveryProof[]
+}
+
+model Donation {
+  id          String         @id @default(uuid())
+  donorId     String
+  amount      Float
+  currency    String         @default("USD")
+  description String?
+  status      DonationStatus @default(PENDING)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  donor   User        @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  packages AidPackage[]
+
+  @@index([donorId])
+  @@index([status])
+}
+
+model AidPackage {
+  id           String        @id @default(uuid())
+  donationId   String
+  qrCode       String        @unique
+  qrCodeImage  String?       // Base64 or URL to QR code image
+  description  String?
+  status       PackageStatus @default(CREATED)
+  createdById  String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  donation      Donation        @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  createdBy     User            @relation("PackageCreator", fields: [createdById], references: [id])
+  deliveryProof DeliveryProof?
+
+  @@index([donationId])
+  @@index([qrCode])
+  @@index([status])
+}
+
+model DeliveryProof {
+  id          String   @id @default(uuid())
+  packageId   String   @unique
+  agentId     String
+  photoUrl    String   // S3 URL
+  latitude    Float
+  longitude   Float
+  notes       String?
+  submittedAt DateTime @default(now())
+
+  package AidPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  agent   User       @relation(fields: [agentId], references: [id])
+
+  @@index([packageId])
+  @@index([agentId])
+}
+
